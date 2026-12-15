@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Environment Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1220; --panel:#121d30; --muted:#91a0b8; --text:#edf3ff; --blue:#60a5fa; --orange:#fb923c; --green:#34d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:32px 18px; background:radial-gradient(circle at top,#172944,var(--bg) 55%); color:var(--text); font-family:Inter,system-ui,Arial,sans-serif; }
+    main { max-width:1050px; margin:auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:28px; }
+    h1 { margin:0 0 6px; font-size:clamp(24px,4vw,34px); }
+    .sub,.muted { color:var(--muted); }
+    .status { border:1px solid #245b49; color:var(--green); background:#103329; padding:8px 12px; border-radius:30px; font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+    .card { background:linear-gradient(145deg,#17253b,var(--panel)); border:1px solid #263750; border-radius:18px; padding:22px; box-shadow:0 12px 35px #0002; }
+    .metric-label { color:var(--muted); font-size:14px; }
+    .metric { font-size:clamp(36px,7vw,54px); font-weight:700; margin:12px 0 4px; letter-spacing:-2px; }
+    .temperature { color:var(--orange); } .humidity { color:var(--blue); }
+    .chart-card { margin-top:18px; }
+    .chart-wrap { height:300px; }
+    .footer { margin-top:18px; font-size:13px; color:var(--muted); }
+    @media(max-width:600px){ body{padding:22px 13px}.grid{grid-template-columns:1fr}.chart-wrap{height:250px} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Environment Monitor</h1>
+      <div class="sub">Live temperature and humidity · MQTT / Mosquitto</div>
+    </div>
+    <div class="status" id="status">● Waiting for sensor data</div>
+  </header>
+
+  <section class="grid">
+    <article class="card">
+      <div class="metric-label">TEMPERATURE</div>
+      <div class="metric temperature" id="temperature">-- °C</div>
+      <div class="muted">Latest sensor reading</div>
+    </article>
+    <article class="card">
+      <div class="metric-label">HUMIDITY</div>
+      <div class="metric humidity" id="humidity">-- %</div>
+      <div class="muted">Latest sensor reading</div>
+    </article>
+  </section>
+
+  <section class="card chart-card">
+    <h3>Recent sensor readings</h3>
+    <div class="chart-wrap"><canvas id="sensorChart"></canvas></div>
+  </section>
+  <div class="footer" id="updated">Waiting for incoming MQTT messages...</div>
+</main>
+<script>
+  const ctx = document.getElementById('sensorChart');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [
+      { label: 'Temperature (°C)', data: [], borderColor: '#fb923c', backgroundColor: '#fb923c22', tension: .3, yAxisID: 'y' },
+      { label: 'Humidity (%)', data: [], borderColor: '#60a5fa', backgroundColor: '#60a5fa22', tension: .3, yAxisID: 'y1' }
+    ]},
+    options: { responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      scales:{ x:{ticks:{color:'#91a0b8'},grid:{color:'#263750'}},
+        y:{position:'left',ticks:{color:'#fb923c'},grid:{color:'#263750'},title:{display:true,text:'°C',color:'#fb923c'}},
+        y1:{position:'right',min:0,max:100,ticks:{color:'#60a5fa'},grid:{drawOnChartArea:false},title:{display:true,text:'%',color:'#60a5fa'}} },
+      plugins:{legend:{labels:{color:'#edf3ff'}}} }
+  });
+
+  function formatTime(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '--' : date.toLocaleTimeString();
+  }
+
+  async function updateDashboard() {
+    try {
+      const response = await fetch('/api/data');
+      const data = await response.json();
+      const latest = data.latest;
+      if (latest.temperature !== null && latest.humidity !== null) {
+        document.getElementById('temperature').textContent = `${latest.temperature} °C`;
+        document.getElementById('humidity').textContent = `${latest.humidity} %`;
+        document.getElementById('status').textContent = '● Receiving sensor data';
+        document.getElementById('updated').textContent = `Last updated: ${formatTime(latest.timestamp)}`;
+      }
+      const history = data.history;
+      chart.data.labels = history.map(item => formatTime(item.timestamp));
+      chart.data.datasets[0].data = history.map(item => item.temperature);
+      chart.data.datasets[1].data = history.map(item => item.humidity);
+      chart.update('none');
+    } catch (error) {
+      document.getElementById('status').textContent = '● Dashboard connection error';
+    }
+  }
+  updateDashboard();
+  setInterval(updateDashboard, 2000);
+</script>
+</body>
+</html>
