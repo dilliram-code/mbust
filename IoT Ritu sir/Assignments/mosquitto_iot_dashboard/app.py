@@ -1,4 +1,4 @@
-"""Flask dashboard + MQTT subscriber for temperature and humidity."""
+
 from collections import deque
 from datetime import datetime, timezone
 import json

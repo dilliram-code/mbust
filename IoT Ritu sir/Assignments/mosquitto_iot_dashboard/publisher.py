@@ -1,4 +1,4 @@
-"""Simulate an IoT sensor and publish temperature/humidity via MQTT."""
+""
 import json
 import os
 import random
